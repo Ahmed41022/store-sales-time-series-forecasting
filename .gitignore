@@ -1,0 +1,16 @@
+# Kaggle competition data — not redistributable, and train.csv is ~120 MB
+kaggle_data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
