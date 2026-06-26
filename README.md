@@ -1,14 +1,19 @@
-# Store Sales — Time-Series EDA & Forecasting
+# Store Sales — Time-Series Forecasting
 
-Exploratory data analysis (and a forecasting work-in-progress) for the Kaggle
+Exploratory data analysis **and** a gradient-boosted forecasting model for the Kaggle
 [**Store Sales – Time Series Forecasting**](https://www.kaggle.com/competitions/store-sales-time-series-forecasting)
 competition, based on the Corporación Favorita grocery dataset (Ecuador, 2013–2017).
+The model predicts daily unit sales for every store × product-family pair over a 16-day horizon.
+
+**Validation RMSLE: 0.41** (last 16 days of training, the competition metric).
 
 ## What's here
 
 - **`explore_sales.py`** — loads the data, checks for missing values, merges store
-  metadata and oil prices into the sales table, and produces the visualizations below.
-- **`store_sales_forecast.ipynb`** — notebook scaffold for the forecasting model (in progress).
+  metadata and oil prices into the sales table, and produces the EDA visualizations below.
+- **`store_sales_forecast.py`** — end-to-end forecasting pipeline: feature engineering,
+  time-based validation, model training, and `submission.csv` generation.
+- **`store_sales_forecast.ipynb`** — exploratory notebook.
 - **`Output/`** — generated charts.
 
 ## Exploratory findings
@@ -27,9 +32,30 @@ candidate external regressor for the forecast:
 
 ![Daily WTI oil prices](Output/oil_prices.png)
 
+## The forecasting model
+
+A single [`HistGradientBoostingRegressor`](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.HistGradientBoostingRegressor.html)
+trained on `log1p(sales)` (so errors are penalized in the same log space as the RMSLE metric).
+
+**Features**
+- **Calendar:** year, month, day, day-of-week, day-of-year, week-of-year, weekend / month-start /
+  month-end flags, and an Ecuadorian **payday** flag (15th + month-end).
+- **Categorical** (handled natively by the model): store, product family, city, state, store type, cluster.
+- **External signals:** `onpromotion`, daily WTI oil price (gap-filled), and a national-holiday flag.
+- **Lag / rolling:** sales lagged by the 16-day horizon, plus 7/14/30-day rolling means and a 14-day
+  rolling std of that lagged series — shifted so every test row is built only from **known** past
+  sales (no leakage).
+
+**Validation:** the last 16 days of training are held out (matching the real 16-day test horizon)
+and scored with RMSLE. Predicted vs. actual total daily sales:
+
+![Validation — actual vs predicted](Output/forecast_validation.png)
+
+The model then refits on all training data and writes `submission.csv`.
+
 ## Tech
 
-Python · pandas · matplotlib · seaborn
+Python · pandas · numpy · scikit-learn · matplotlib · seaborn
 
 ## Getting the data
 
@@ -46,11 +72,14 @@ Expected files: `train.csv`, `test.csv`, `stores.csv`, `oil.csv`, `holidays_even
 ## Run
 
 ```bash
-pip install pandas matplotlib seaborn
-python explore_sales.py
+pip install pandas numpy scikit-learn matplotlib seaborn
+python explore_sales.py            # EDA charts
+python store_sales_forecast.py     # train model -> validation RMSLE + submission.csv
 ```
 
-## Status
+## Possible next steps
 
-Done: data loading, cleaning checks, and exploratory visualizations.
-Next: feature engineering (calendar/lag/rolling features) and a gradient-boosted forecaster.
+- Per-family or per-store-type models (sales scale varies widely across families)
+- Richer holiday handling (local/regional events, paydays, earthquake-relief period)
+- A LightGBM/XGBoost comparison and light hyperparameter tuning
+- Recursive multi-step lags to exploit information closer to each forecast day
